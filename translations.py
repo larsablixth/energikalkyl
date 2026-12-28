@@ -2672,8 +2672,8 @@ STRINGS = {
     },
     "ctrl_button": {"sv": "Kör kontrollen", "en": "Run the check"},
     "ctrl_running": {
-        "sv": "Kör styrsystemet genom perioden (första gången kompileras koden, upp till en minut)...",
-        "en": "Running the controller through the period (the first time compiles the code, up to a minute)...",
+        "sv": "Kör styrsystemet genom perioden (cirka 10 sekunder)...",
+        "en": "Running the controller through the period (about 10 seconds)...",
     },
     "ctrl_unavailable": {
         "sv": "Kontrollen kunde inte köras här: {error}",

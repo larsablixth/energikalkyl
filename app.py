@@ -2748,7 +2748,7 @@ if "all_results" in st.session_state:
     # === CONTROLLER CHECK ===
     # The recommended battery's period through the NORVI's own controller (firmware
     # controller.cpp + the simulator's period runner, controller/), minute by minute in
-    # a simulated house. Run on request (the first run compiles the firmware code).
+    # a simulated house. Run on request.
     st.subheader(t("ctrl_header"))
     st.caption(t("ctrl_caption"))
     if best["config"].export_price_factor > 0:

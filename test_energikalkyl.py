@@ -1533,7 +1533,7 @@ class TestBugReport:
         sim_inputs = {"grid_operator": "Vattenfall Eldistribution", "fuse_amps": 25, "phases": 3,
                       "price_range": "2023-11-14 — 2026-11-12",
                       "address": "Storgatan 1, Sigtuna", "tibber_token": "secret-token",
-                      "meter_id": "735999100015172405", "battery_prices": [("32 kWh", 45000.0)]}
+                      "meter_id": "735999000000001234", "battery_prices": [("32 kWh", 45000.0)]}
         ctx = bug_report.context_lines(sim_inputs, "sv", "abc1234", True)
         url = bug_report.issue_url("Fel i grafen", "Grafen visar fel år", "Rätt år", "1. Ladda fil", ctx)
         q = parse_qs(urlparse(url).query)
@@ -1542,7 +1542,7 @@ class TestBugReport:
         body = q["body"][0]
         assert "Grafen visar fel år" in body and "grid_operator: Vattenfall Eldistribution" in body
         assert "version: abc1234" in body
-        for private in ("Storgatan", "secret-token", "735999100015172405", "45000"):
+        for private in ("Storgatan", "secret-token", "735999000000001234", "45000"):
             assert private not in url, private
 
     def test_long_description_is_shortened(self):
@@ -1670,10 +1670,11 @@ class TestControllerCheck:
     """The firmware planner reproduces the calculator (parity); the real controller runs the period."""
 
     def test_parity_with_calculator(self):
-        import shutil
         import controller_check as cc
-        if not (shutil.which("g++") or shutil.which("c++")):
-            pytest.skip("no C++ compiler")
+        try:
+            cc.binary_path()
+        except cc.ControllerUnavailable as e:
+            pytest.skip(str(e))
         from batteri import BatteryConfig, LoadSchedule
         from elpriser import load_csv
         from solar import SolarConfig
@@ -1689,6 +1690,7 @@ class TestControllerCheck:
                                     "efficiency": cfg.efficiency, "min_soc": cfg.min_soc, "max_soc": cfg.max_soc},
                            cfg.grid_max_kw, 25, solar_kwp=10, temps=_station_temps())
         s = cc.summarize(raw)
+        assert raw["refused"] == 0, "the Deye driver refused a program outside the plant's limits"
         assert s["days"] == 31
         assert s["temp_hours"] == 31 * 24 - 1, "every hour got its outdoor temperature (DST day: 23 h)"
         assert s["house_days"] > 0, "the controller learned the house from it"
@@ -1698,6 +1700,11 @@ class TestControllerCheck:
         assert s["ev"]["unmet_kwh_yr"] < 1
         # EV: the controller plans about the calculator's EV energy (not a full extra slot)
         assert s["ev"]["ctrl_kwh_yr"] < 1.1 * s["ev"]["calc_kwh_yr"]
+
+    def test_no_firmware_source_in_this_public_repo(self):
+        import controller_check as cc
+        code = [p.name for p in cc.CONTROLLER_DIR.rglob("*") if p.suffix in (".cpp", ".h", ".hpp")]
+        assert code == ["check_main.cpp"]
 
     def test_translations_exist(self):
         from translations import STRINGS

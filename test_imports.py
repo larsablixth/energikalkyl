@@ -497,7 +497,7 @@ class TestMeterIdColumn:
     'Export_timvärden_kvartsvärden'): meter ID | timestamp | kWh | 'kWh'. The
     importer took the 18-digit meter ID as consumption (1.8e16 kWh/day)."""
 
-    GSRN = "735999100015172405"
+    GSRN = "735999000000001234"
 
     def _xlsx(self, header, id_cell):
         openpyxl = pytest.importorskip("openpyxl")

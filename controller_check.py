@@ -3,8 +3,8 @@ Controller check and energy flows for the recommended battery (pure, no Streamli
 
 Controller check: the calculator assumes a battery that does exactly what the
 day-ahead plan says. run_check() runs the NORVI's own controller (the firmware's
-controller.cpp, copied into controller/ by controller/sync.sh together with the
-simulator's period runner) over the calculator's period, minute by minute, in a
+controller.cpp, compiled by controller/sync.sh together with the simulator's
+period runner; the source is not public) over the calculator's period, minute by minute, in a
 simulated house, inverter, car charger and meter — in a separate process
 (controller/check_main.cpp). The controller does what it does on the real
 NORVI: fetches tomorrow's prices at 13:30, forecasts the house load and the
@@ -27,20 +27,17 @@ yearly flows between sun, grid, battery and the loads, day_flows() one day.
 
 from __future__ import annotations
 
-import hashlib
 import json
 import os
-import shutil
+import platform
 import subprocess
-import tempfile
 from pathlib import Path
 
 from batteri import simulate
 
 CONTROLLER_DIR = Path(__file__).resolve().parent / "controller"
-BUILD_DIR = Path(os.environ.get("ENERGIKALKYL_CONTROLLER_BUILD",
-                                Path(__file__).resolve().parent / ".controller_build"))
-COMPILE_TIMEOUT_S = 300
+# Compiled from the private NORVI and simulator repositories by controller/sync.sh
+BINARY = CONTROLLER_DIR / "bin" / "controller_check-linux-x86_64"
 RUN_TIMEOUT_S = 300
 
 # Order of the chains in the check program's output
@@ -49,20 +46,13 @@ EV_MODES = {"battery": 0, "ev": 1, "auto": 2}
 
 
 class ControllerUnavailable(RuntimeError):
-    """The check can't run here (no C++ compiler, or the build failed)."""
+    """The check can't run here (no program for this machine, or it failed)."""
 
 
-# ── Build ──────────────────────────────────────────────────────────────────
-
-def _sources() -> list[Path]:
-    files = sorted(p for p in CONTROLLER_DIR.rglob("*") if p.suffix in (".cpp", ".h"))
-    if not files:
-        raise ControllerUnavailable("controller/ has no sources")
-    return files
-
+# ── Check program ──────────────────────────────────────────────────────────────────
 
 def firmware_version() -> str:
-    """The firmware commit the copied controller comes from (controller/VERSION)."""
+    """The firmware commit the check program is built from (controller/VERSION)."""
     try:
         for line in (CONTROLLER_DIR / "VERSION").read_text().splitlines():
             if line.startswith("firmware "):
@@ -73,42 +63,18 @@ def firmware_version() -> str:
 
 
 def binary_path() -> Path:
-    h = hashlib.sha256()
-    for p in _sources():
-        h.update(p.relative_to(CONTROLLER_DIR).as_posix().encode())
-        h.update(p.read_bytes())
-    return BUILD_DIR / f"controller_check-{h.hexdigest()[:12]}"
+    """The check program. Raises ControllerUnavailable where it can't run.
 
-
-def build_binary() -> Path:
-    """Compile controller/ once (cached per source hash). Raises ControllerUnavailable."""
-    out = binary_path()
-    if out.exists():
-        return out
-    cxx = os.environ.get("CXX") or shutil.which("g++") or shutil.which("c++") or shutil.which("clang++")
-    if not cxx:
-        raise ControllerUnavailable("no C++ compiler (g++) installed")
-    BUILD_DIR.mkdir(parents=True, exist_ok=True)
-    srcs = (sorted((CONTROLLER_DIR / "sim").glob("*.cpp"))
-            + sorted((CONTROLLER_DIR / "firmware" / "src").glob("*.cpp"))
-            + [CONTROLLER_DIR / "check_main.cpp"])
-    fd, tmp = tempfile.mkstemp(prefix=out.name + ".", dir=BUILD_DIR)
-    os.close(fd)
-    cmd = [cxx, "-std=c++14", "-O2", "-w",
-           "-include", str(CONTROLLER_DIR / "sim" / "sim_overrides.h"),
-           "-I", str(CONTROLLER_DIR / "sim"), "-I", str(CONTROLLER_DIR / "firmware" / "include"),
-           "-o", tmp] + [str(s) for s in srcs]
-    try:
-        r = subprocess.run(cmd, capture_output=True, text=True, timeout=COMPILE_TIMEOUT_S)
-    except (OSError, subprocess.TimeoutExpired) as e:
-        Path(tmp).unlink(missing_ok=True)
-        raise ControllerUnavailable(f"compile failed: {e}") from e
-    if r.returncode != 0:
-        Path(tmp).unlink(missing_ok=True)
-        raise ControllerUnavailable("compile failed: " + (r.stderr or r.stdout)[-500:])
-    os.chmod(tmp, 0o755)
-    os.replace(tmp, out)          # atomic: parallel sessions never see a half-written binary
-    return out
+    ENERGIKALKYL_CONTROLLER_CHECK = another build of it (e.g. for a Mac).
+    """
+    own = os.environ.get("ENERGIKALKYL_CONTROLLER_CHECK")
+    if own:
+        return Path(own)
+    if platform.system() != "Linux" or platform.machine() not in ("x86_64", "AMD64"):
+        raise ControllerUnavailable("the check program is built for 64-bit Intel/AMD Linux")
+    if not os.access(BINARY, os.X_OK):
+        raise ControllerUnavailable("the check program is missing or not executable")
+    return BINARY
 
 
 # ── Hourly values of the calculator ───────────────────────────────────────
@@ -165,7 +131,7 @@ def run_check(hourly, battery, grid_max_kw, fuse_amps, ev_window=(18, 7), ev_mod
     check program's JSON (sums over the period and per year).
     Raises ControllerUnavailable.
     """
-    exe = build_binary()
+    exe = binary_path()
     lines = ["P %g %g %g %g %g %g %g %d %d %d %d %g" % (
         battery["capacity_kwh"], battery["max_charge_kw"], battery["max_discharge_kw"],
         battery["efficiency"], battery["min_soc"] * 100, battery["max_soc"] * 100, grid_max_kw,
