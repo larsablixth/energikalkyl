@@ -52,6 +52,7 @@ int run_add_day(int y, int m, int d, int n, int slot_min, int has_buy, int has_t
 int run_days(int count);
 float* run_day_result(int i);
 int run_house_days();
+int ctrl_program_refusals();
 }
 
 namespace {
@@ -226,10 +227,10 @@ int main() {
 
     std::printf("{\"first\":\"%s\",\"last\":\"%s\",\"ev_daily_kwh\":%.2f,\"ev_mode\":%d,\"fuse_amps\":%d,"
                 "\"solar_kwp\":%.2f,\"grid_fee_high\":%.4f,\"grid_fee_low\":%.4f,\"segments\":%d,"
-                "\"base_load_kw\":%.2f,\"house_days\":%d,\"temp_hours\":%ld,\"total\":",
+                "\"base_load_kw\":%.2f,\"house_days\":%d,\"refused\":%d,\"temp_hours\":%ld,\"total\":",
                 days.front().date.c_str(), days.back().date.c_str(), ev_daily,
                 ev_mode >= 0 ? ev_mode : static_cast<int>(EV_PRIORITY_MODE), fuse, kwp, fee_high, fee_low,
-                MAX_PROG_SEGMENTS, BASE_LOAD_KW, run_house_days(), temp_hours);
+                MAX_PROG_SEGMENTS, BASE_LOAD_KW, run_house_days(), ctrl_program_refusals(), temp_hours);
     print_agg(tot);
     std::printf(",\"years\":{");
     bool first = true;
@@ -246,7 +247,6 @@ int main() {
 // (the runner gives the controller the C++ world), but they must link.
 extern "C" {
 double js_now_utc() { return 0; }
-int js_read_soc(float* out) { *out = 50; return 1; }
 int js_fetch_prices(int, int, int, float*, int, int*) { return 0; }
 int js_forecast(int, double, int, int, int, float*) { return 0; }
 int js_write_program(const uint16_t*, int) { return 1; }

@@ -1670,10 +1670,11 @@ class TestControllerCheck:
     """The firmware planner reproduces the calculator (parity); the real controller runs the period."""
 
     def test_parity_with_calculator(self):
-        import shutil
         import controller_check as cc
-        if not (shutil.which("g++") or shutil.which("c++")):
-            pytest.skip("no C++ compiler")
+        try:
+            cc.binary_path()
+        except cc.ControllerUnavailable as e:
+            pytest.skip(str(e))
         from batteri import BatteryConfig, LoadSchedule
         from elpriser import load_csv
         from solar import SolarConfig
@@ -1689,6 +1690,7 @@ class TestControllerCheck:
                                     "efficiency": cfg.efficiency, "min_soc": cfg.min_soc, "max_soc": cfg.max_soc},
                            cfg.grid_max_kw, 25, solar_kwp=10, temps=_station_temps())
         s = cc.summarize(raw)
+        assert raw["refused"] == 0, "the Deye driver refused a program outside the plant's limits"
         assert s["days"] == 31
         assert s["temp_hours"] == 31 * 24 - 1, "every hour got its outdoor temperature (DST day: 23 h)"
         assert s["house_days"] > 0, "the controller learned the house from it"
@@ -1698,6 +1700,11 @@ class TestControllerCheck:
         assert s["ev"]["unmet_kwh_yr"] < 1
         # EV: the controller plans about the calculator's EV energy (not a full extra slot)
         assert s["ev"]["ctrl_kwh_yr"] < 1.1 * s["ev"]["calc_kwh_yr"]
+
+    def test_no_firmware_source_in_this_public_repo(self):
+        import controller_check as cc
+        code = [p.name for p in cc.CONTROLLER_DIR.rglob("*") if p.suffix in (".cpp", ".h", ".hpp")]
+        assert code == ["check_main.cpp"]
 
     def test_translations_exist(self):
         from translations import STRINGS
